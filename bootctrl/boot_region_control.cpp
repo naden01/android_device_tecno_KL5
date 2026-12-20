@@ -80,20 +80,21 @@ static bool emmc_set_active_boot_part(int boot) {
 }
 
 static bool ufs_set_active_boot_part(int boot) {
-    struct ufs_ioctl_query_data idata;
-    unsigned char buf[1];
+    struct ufs_ioctl_query_data idata = {};
+    /* The MTK UFS driver only accepts a 4-byte buffer for a write attribute; it
+     * copies it into a u32 and the UFS core converts that with cpu_to_be32(). */
+    __u32 buf = boot; /* 1: BootLU A, 2: BootLU B */
     int fd = open("/dev/block/sdc", O_RDWR);
     if (fd < 0) {
         LOG(ERROR) << "open /dev/block/sdc failed, err: " << errno;
         return false;
     }
 
-    buf[0] = static_cast<unsigned char>(boot); /* 1: BootLU A, 2: BootLU B */
     idata.opcode = UPIU_QUERY_OPCODE_WRITE_ATTR;
     idata.idn = QUERY_ATTR_IDN_BOOT_LUN_EN;
     idata.idx = 0;
-    idata.buf_ptr = &buf[0];
-    idata.buf_byte = 1;
+    idata.buf_ptr = reinterpret_cast<__u8*>(&buf);
+    idata.buf_byte = sizeof(buf);
 
     bool ret = true;
     if (ioctl(fd, UFS_IOCTL_QUERY, &idata) < 0) {
